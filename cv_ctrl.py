@@ -160,6 +160,35 @@ class OpencvFuncs():
             self.picam2.configure(self.picam2.create_video_configuration(main={"format": 'XRGB8888', "size": (f['video']['default_res_w'], f['video']['default_res_h'])}))
             self.picam2.start()
 
+        # camera undistortion (optional - loaded from calibration .npz file)
+        # Supports both standard (pinhole) and fisheye (wide-angle) models.
+        # The calibrate_camera.py script saves a 'fisheye' flag to select the model.
+        self.undistort_map = None
+        calib_path = thisPath + '/models/camera_calib.npz'
+        if os.path.exists(calib_path):
+            try:
+                calib    = np.load(calib_path)
+                cam_mtx  = calib['camera_matrix']
+                dist_cfs = calib['dist_coeffs']
+                is_fisheye = bool(calib['fisheye']) if 'fisheye' in calib else False
+                frame_w  = f['video']['default_res_w']
+                frame_h  = f['video']['default_res_h']
+                if is_fisheye:
+                    new_mtx = cv2.fisheye.estimateNewCameraMatrixForUndistortRectify(
+                        cam_mtx, dist_cfs, (frame_w, frame_h), np.eye(3), balance=0.0)
+                    map1, map2 = cv2.fisheye.initUndistortRectifyMap(
+                        cam_mtx, dist_cfs, np.eye(3), new_mtx, (frame_w, frame_h), cv2.CV_16SC2)
+                else:
+                    new_mtx, _ = cv2.getOptimalNewCameraMatrix(
+                        cam_mtx, dist_cfs, (frame_w, frame_h), 1, (frame_w, frame_h))
+                    map1, map2 = cv2.initUndistortRectifyMap(
+                        cam_mtx, dist_cfs, None, new_mtx, (frame_w, frame_h), cv2.CV_16SC2)
+                self.undistort_map = (map1, map2)
+                model = 'fisheye' if is_fisheye else 'pinhole'
+                print(f"[cv_ctrl] camera calibration loaded ({model} model) from {calib_path}")
+            except Exception as e:
+                print(f"[cv_ctrl] failed to load camera calibration: {e}")
+
 
 
     def frame_process(self):
@@ -181,6 +210,11 @@ class OpencvFuncs():
             ret, buffer = cv2.imencode('.jpg', input_frame, [int(cv2.IMWRITE_JPEG_QUALITY), self.video_quality])
             input_frame = buffer.tobytes()
             return input_frame
+
+        # apply undistortion if calibration data was loaded
+        if self.undistort_map is not None:
+            input_frame = cv2.remap(input_frame, self.undistort_map[0],
+                                    self.undistort_map[1], cv2.INTER_LINEAR)
 
         # opencv funcs
         if self.cv_mode != f['code']['cv_none']:
@@ -834,6 +868,52 @@ class OpencvFuncs():
             self.mpDraw.draw_landmarks(overlay_buffer, results.pose_landmarks, self.mp_pose.POSE_CONNECTIONS)
         self.overlay = overlay_buffer
 
+    def cv_combo_detect(self, img):
+        overlay_buffer = np.zeros_like(img)
+        cv2.putText(overlay_buffer, 'COMBO: Pose+Objs+AprilTag', (10, 25),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1)
+
+        # MediaPipe pose detection
+        image_rgb = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
+        pose_results = self.pose.process(image_rgb)
+        if pose_results.pose_landmarks:
+            self.mpDraw.draw_landmarks(overlay_buffer, pose_results.pose_landmarks,
+                                       self.mp_pose.POSE_CONNECTIONS)
+
+        # DNN object detection
+        (h, w) = img.shape[:2]
+        blob = cv2.dnn.blobFromImage(cv2.resize(image_rgb, (300, 300)), 0.007843, (300, 300), 127.5)
+        self.net.setInput(blob)
+        detections = self.net.forward()
+        for i in range(0, detections.shape[2]):
+            confidence = detections[0, 0, i, 2]
+            if confidence > 0.2:
+                idx = int(detections[0, 0, i, 1])
+                box = detections[0, 0, i, 3:7] * np.array([w, h, w, h])
+                (startX, startY, endX, endY) = box.astype("int")
+                label = "{}: {:.2f}%".format(self.class_names[idx], confidence * 100)
+                cv2.rectangle(overlay_buffer, (startX, startY), (endX, endY), (0, 255, 0), 2)
+                y = startY - 15 if startY - 15 > 15 else startY + 15
+                cv2.putText(overlay_buffer, label, (startX, y),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 255, 0), 2)
+
+        # AprilTag detection via cv2.aruco (DICT_APRILTAG_36h11)
+        gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+        aruco_dict = cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_APRILTAG_36h11)
+        aruco_params = cv2.aruco.DetectorParameters()
+        detector = cv2.aruco.ArucoDetector(aruco_dict, aruco_params)
+        corners, ids, _ = detector.detectMarkers(gray)
+        if ids is not None:
+            for i, corner in enumerate(corners):
+                pts = corner[0].astype(int)
+                cv2.polylines(overlay_buffer, [pts], True, (0, 255, 255), 2)
+                cx = int(pts[:, 0].mean())
+                cy = int(pts[:, 1].mean())
+                cv2.putText(overlay_buffer, f'TAG:{ids[i][0]}', (cx - 20, cy+50),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 255), 2)
+
+        self.overlay = overlay_buffer
+
 
 
     def info_update(self, megs, color, size):
@@ -894,7 +974,8 @@ class OpencvFuncs():
             f['code']['mp_hand']: self.mp_detect_hand,
             f['code']['cv_auto']: self.cv_auto_drive,
             f['code']['mp_face']: self.mediaPipe_faces,
-            f['code']['mp_pose']: self.mediaPipe_pose
+            f['code']['mp_pose']: self.mediaPipe_pose,
+            f['code']['cv_combo']: self.cv_combo_detect
         }
         try:
             cv_mode_list[self.cv_mode](frame)

@@ -18,7 +18,7 @@ if is_raspberry_pi5():
 else:
     base = BaseController('/dev/serial0', 115200)
 
-threading.Thread(target=lambda: base.breath_light(15), daemon=True).start()
+threading.Thread(target=lambda: base.breath_light(1), daemon=True).start()
 
 # config file.
 curpath = os.path.realpath(__file__)
@@ -87,6 +87,7 @@ cmd_actions = {
     f['code']['cv_auto']: lambda: cvf.set_cv_mode(f['code']['cv_auto']),
     f['code']['mp_face']: lambda: cvf.set_cv_mode(f['code']['mp_face']),
     f['code']['mp_pose']: lambda: cvf.set_cv_mode(f['code']['mp_pose']),
+    f['code']['cv_combo']: lambda: cvf.set_cv_mode(f['code']['cv_combo']),
 
     f['code']['re_none']: lambda: cvf.set_detection_reaction(f['code']['re_none']),
     f['code']['re_capt']: lambda: cvf.set_detection_reaction(f['code']['re_capt']),
@@ -114,7 +115,8 @@ cmd_feedback_actions = [f['code']['cv_none'], f['code']['cv_moti'],
                         f['code']['cv_face'], f['code']['cv_objs'],
                         f['code']['cv_clor'], f['code']['mp_hand'],
                         f['code']['cv_auto'], f['code']['mp_face'],
-                        f['code']['mp_pose'], f['code']['re_none'],
+                        f['code']['mp_pose'], f['code']['cv_combo'],
+                        f['code']['re_none'],
                         f['code']['re_capt'], f['code']['re_reco'],
                         f['code']['mc_lock'], f['code']['mc_unlo'],
                         f['code']['led_off'], f['code']['led_aut'],
@@ -588,7 +590,7 @@ def cmd_on_boot():
 # Run the Flask app
 if __name__ == "__main__":
     # lights off
-    base.lights_ctrl(255, 255)
+    base.lights_ctrl(0, 0)
     
     # play a audio file in /sounds/robot_started/
     audio_ctrl.play_random_audio("robot_started", False)

@@ -3,7 +3,7 @@ args_config:
   arm_default_r: 0
   arm_default_z: 24
   max_rate: 1.0
-  max_speed: 1.3
+  max_speed: 1.0
   mid_rate: 0.66
   min_rate: 0.3
   slow_speed: 0.2
@@ -15,9 +15,9 @@ audio_config:
 base_config:
   add_osd: false
   extra_sensor: false
-  main_type: 2
+  main_type: 3
   module_type: 0
-  robot_name: UGV Rover
+  robot_name: UGV Beast
   sbc_version: 0.93
   use_lidar: false
 cmd_config:
@@ -51,6 +51,7 @@ code:
   min_res: 10103
   mp_face: 10308
   mp_hand: 10306
+  cv_combo: 10310
   mp_pose: 10309
   pic_cap: 10201
   re_capt: 10402

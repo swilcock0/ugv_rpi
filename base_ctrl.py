@@ -259,7 +259,7 @@ class BaseController:
 				time.sleep(0.1)
 			for i in range(0, 128, 10):
 				self.lights_ctrl(128-i, i)
-				time.sleep(0.1)
+				time.sleep(0.01)
 		self.lights_ctrl(0, 0)
 
 

@@ -5,3 +5,6 @@ tutorial_en/.ipynb_checkpoints/
 tutorial_cn/.ipynb_checkpoints/
 templates/pictures/photo*
 templates/videos/video*
+models/calib_frames/**
+models/calib_frames
+models/calib_frames_raw

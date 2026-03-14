@@ -6,7 +6,7 @@ var zoom_x1, zoom_x2, zoom_x4;
 var pic_cap, vid_sta, vid_end;
 var mc_lock, mc_unlo;
 var cv_none, cv_moti, cv_face, cv_objs, cv_clor, mp_hand, cv_auto;
-var mp_face, mp_pose;
+var mp_face, mp_pose, cv_combo;
 var re_none, re_capt, re_reco, led_off, led_aut, led_ton, base_of, base_on;
 var head_ct, base_ct;
 var s_panid, release, set_mid, s_tilid;
@@ -68,6 +68,7 @@ fetch('/config')
       cv_auto = yamlObject.code.cv_auto;
       mp_face = yamlObject.code.mp_face;
       mp_pose = yamlObject.code.mp_pose;
+      cv_combo = yamlObject.code.cv_combo;
 
       re_none = yamlObject.code.re_none;
       re_capt = yamlObject.code.re_capt;
@@ -646,6 +647,8 @@ socket.on('update', function(data) {
             MPButtons[0].classList.add("ctl_btn_active");
         } else if (data[detect_type] == mp_pose) {
             MPButtons[1].classList.add("ctl_btn_active");
+        } else if (data[detect_type] == cv_combo) {
+            MPButtons[2].classList.add("ctl_btn_active");
         }
 
         if (data[detect_type] == cv_auto && cv_heartbeat_stop_flag == false) {
